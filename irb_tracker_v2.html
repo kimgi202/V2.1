@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IRB 변경 이력 트래커</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo',sans-serif;
+  background:#f6f6f4;color:#1a1a1a;padding:28px 24px;font-size:14px;line-height:1.6;min-height:100vh}
+.top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:22px;flex-wrap:wrap;gap:12px}
+.title{font-size:19px;font-weight:700;letter-spacing:-.3px}
+.title-sub{font-size:12px;color:#aaa;margin-top:3px}
+.stats{display:flex;gap:10px}
+.stat{background:#fff;border:1px solid #ebebeb;border-radius:10px;padding:8px 20px;text-align:center;min-width:70px}
+.stat-n{font-size:22px;font-weight:700}
+.stat-l{font-size:11px;color:#aaa;margin-top:1px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:16px;font-size:11px;color:#888;align-items:center}
+.ldot{width:8px;height:8px;border-radius:2px;display:inline-block;margin-right:3px;vertical-align:middle}
+.vdot{width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:3px;vertical-align:middle;border:1px solid}
+.legend-sep{width:1px;height:12px;background:#e0e0e0;margin:0 2px}
+.empty{text-align:center;padding:48px 20px;color:#ccc;font-size:13px;
+  border:1px dashed #e0e0e0;border-radius:10px;background:#fff;margin-bottom:10px}
+.empty-icon{font-size:32px;margin-bottom:10px}
+.card{background:#fff;border:1px solid #ebebeb;border-left:4px solid #ccc;
+  border-radius:0 10px 10px 0;margin-bottom:10px;overflow:hidden;transition:box-shadow .15s}
+.card:hover{box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.card-head{display:flex;align-items:center;gap:10px;padding:11px 14px;cursor:pointer;user-select:none}
+.card-head:hover{background:#fafaf8}
+.card-head.open{background:#f5f5f2}
+.num{font-size:12px;color:#ccc;font-weight:700;min-width:22px}
+.badge{border-radius:6px;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap;border:1px solid transparent}
+.meta{flex:1;display:flex;gap:12px;flex-wrap:wrap;align-items:center;min-width:0;overflow:hidden}
+.mi{font-size:12px;color:#999;white-space:nowrap}
+.mno{font-size:13px;font-weight:600;color:#333;white-space:nowrap}
+.dcnt{font-size:11px;background:#f0f0ec;color:#aaa;border-radius:10px;padding:1px 8px;white-space:nowrap}
+.acts{display:flex;gap:4px;align-items:center;flex-shrink:0}
+.abtn{background:none;border:1px solid #e8e8e8;border-radius:6px;cursor:pointer;
+  padding:3px 9px;font-size:12px;color:#888;transition:all .15s;white-space:nowrap}
+.abtn:hover{background:#f5f5f2;color:#333;border-color:#ccc}
+.abtn.red:hover{background:#fff5f5;color:#dc2626;border-color:#fca5a5}
+.chev{font-size:11px;color:#ccc;transition:transform .2s;flex-shrink:0}
+.chev.open{transform:rotate(180deg)}
+.card-body{display:none;padding:0 14px 14px;border-top:1px solid #f5f5f2}
+.card-body.open{display:block}
+.comment-box{margin-top:10px;padding:10px 12px;background:#fafaf8;border-radius:8px;
+  border:1px solid #f0f0ec;font-size:13px;color:#555;line-height:1.6}
+.comment-label{font-size:11px;color:#bbb;font-weight:600;letter-spacing:.3px;text-transform:uppercase;margin-bottom:4px}
+.ver-hint{display:flex;gap:14px;padding:8px 0 6px;font-size:11px;color:#aaa}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{padding:6px 10px;text-align:left;font-weight:500;color:#bbb;font-size:11px;
+  border-bottom:1px solid #f0f0ec;background:#fafaf9;letter-spacing:.3px;text-transform:uppercase}
+td{padding:7px 10px;border-bottom:1px solid #f5f5f2;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#fafaf8}
+.pill{border-radius:5px;padding:1px 9px;font-size:12px;font-weight:600;display:inline-block}
+.no-doc{font-size:12px;color:#ddd;padding:10px 0}
+.add-main{width:100%;padding:11px;font-size:13px;color:#aaa;
+  border:1px dashed #ddd;border-radius:10px;background:transparent;
+  cursor:pointer;transition:all .15s;margin-top:4px;display:flex;align-items:center;justify-content:center;gap:6px}
+.add-main:hover{background:#fff;color:#555;border-color:#bbb}
+.dim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100;
+  display:none;align-items:center;justify-content:center;padding:20px}
+.dim.on{display:flex}
+.modal{background:#fff;border-radius:14px;width:100%;max-width:700px;
+  max-height:92vh;overflow-y:auto;box-shadow:0 12px 48px rgba(0,0,0,.18)}
+.modal-hd{padding:20px 24px 0;display:flex;align-items:center;justify-content:space-between}
+.modal-hd h2{font-size:15px;font-weight:700}
+.close-btn{background:none;border:none;cursor:pointer;font-size:18px;color:#bbb;
+  padding:2px 6px;border-radius:6px;line-height:1}
+.close-btn:hover{background:#f5f5f2;color:#555}
+.modal-body{padding:16px 24px 20px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+.row1{margin-bottom:12px}
+.fl{display:flex;flex-direction:column;gap:4px}
+.fl label{font-size:11px;color:#aaa;font-weight:600;letter-spacing:.3px;text-transform:uppercase}
+input[type=text],input[type=date],select,textarea{
+  font-size:13px;padding:7px 10px;border:1px solid #e8e8e8;
+  border-radius:8px;background:#fff;color:#1a1a1a;outline:none;width:100%;
+  font-family:inherit;transition:border .15s}
+input:focus,select:focus,textarea:focus{border-color:#888}
+textarea{resize:vertical;min-height:72px;line-height:1.6}
+.divider{height:1px;background:#f0f0ec;margin:16px 0}
+.doc-hd{font-size:11px;font-weight:600;color:#aaa;letter-spacing:.3px;text-transform:uppercase;margin-bottom:8px}
+.doc-row{display:grid;grid-template-columns:1fr 90px 90px 1fr 28px;gap:6px;
+  align-items:center;margin-bottom:6px}
+.doc-row-hd{display:grid;grid-template-columns:1fr 90px 90px 1fr 28px;gap:6px;
+  margin-bottom:4px;font-size:11px;color:#bbb;font-weight:600;letter-spacing:.3px;text-transform:uppercase;padding:0 2px}
+.si{font-size:12px;padding:6px 8px;border:1px solid #e8e8e8;border-radius:7px;
+  background:#fff;color:#1a1a1a;outline:none;width:100%;font-family:inherit}
+.si:focus{border-color:#888}
+.del-r{background:none;border:1px solid #f0e8e8;border-radius:6px;cursor:pointer;
+  color:#ddd;font-size:14px;padding:4px 6px;transition:all .15s;line-height:1}
+.del-r:hover{color:#dc2626;border-color:#fca5a5;background:#fff5f5}
+.add-doc{width:100%;margin-top:4px;font-size:12px;color:#bbb;background:none;
+  border:1px dashed #e8e8e8;border-radius:8px;padding:7px;cursor:pointer;transition:all .15s}
+.add-doc:hover{background:#fafaf8;color:#888;border-color:#ccc}
+.modal-ft{padding:14px 24px 20px;border-top:1px solid #f0f0ec;
+  display:flex;gap:8px;justify-content:flex-end}
+.btn{font-size:13px;font-weight:600;padding:8px 18px;border-radius:8px;cursor:pointer;transition:all .15s}
+.btn-c{border:1px solid #e8e8e8;background:#fff;color:#888}
+.btn-c:hover{background:#f5f5f2}
+.btn-s{border:1px solid #1a1a1a;background:#1a1a1a;color:#fff}
+.btn-s:hover{background:#333;border-color:#333}
+.cdim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;
+  display:none;align-items:center;justify-content:center}
+.cdim.on{display:flex}
+.cbox{background:#fff;border-radius:12px;padding:24px 28px;text-align:center;min-width:280px}
+.cbox p{font-size:14px;color:#555;margin-bottom:4px}
+.cbox small{font-size:12px;color:#bbb}
+.cbox-acts{display:flex;gap:8px;justify-content:center;margin-top:18px}
+.btn-del{border:none;background:#dc2626;color:#fff;padding:8px 20px;border-radius:8px;
+  cursor:pointer;font-size:13px;font-weight:600;transition:background .15s}
+.btn-del:hover{background:#b91c1c}
+@media(max-width:600px){
+  .row2{grid-template-columns:1fr}
+  .doc-row,.doc-row-hd{grid-template-columns:1fr 70px 70px 1fr 28px}
+  .meta{gap:8px}
+}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div>
+    <div class="title">📋 IRB 변경 이력 트래커</div>
+    <div class="title-sub">Master &amp; Site 문서 버전 통합 관리</div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="stat-n" id="sc">0</div><div class="stat-l">제출 건</div></div>
+    <div class="stat"><div class="stat-n" id="dc">0</div><div class="stat-l">총 문서</div></div>
+  </div>
+</div>
+
+<div class="legend">
+  <span><span class="ldot" style="background:#639922"></span>초기심의승인</span>
+  <span><span class="ldot" style="background:#4da6ff"></span>초기심의 시정승인</span>
+  <span><span class="ldot" style="background:#378ADD"></span>변경승인</span>
+  <span><span class="ldot" style="background:#BA7517"></span>지속심사</span>
+  <span><span class="ldot" style="background:#E24B4A"></span>안전성보고</span>
+  <span><span class="ldot" style="background:#c026d3"></span>위반보고</span>
+  <span><span class="ldot" style="background:#888780"></span>종료보고</span>
+  <div class="legend-sep"></div>
+  <span><span class="vdot" style="background:#dbeafe;border-color:#93c5fd"></span>Master</span>
+  <span><span class="vdot" style="background:#dcfce7;border-color:#86efac"></span>Site</span>
+</div>
+
+<div id="list"></div>
+<button class="add-main" onclick="openModal()">
+  <span style="font-size:16px;line-height:1">＋</span> 새 제출 건 추가
+</button>
+
+<div class="dim" id="dim">
+  <div class="modal">
+    <div class="modal-hd">
+      <h2 id="mtitle">새 제출 건 추가</h2>
+      <button class="close-btn" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="row1">
+        <div class="fl">
+          <label>변경 유형</label>
+          <select id="ft">
+            <option>초기심의승인</option>
+            <option>초기심의 시정승인</option>
+            <option>변경승인</option>
+            <option>지속심사</option>
+            <option>안전성보고</option>
+            <option>위반보고</option>
+            <option>종료보고</option>
+          </select>
+        </div>
+      </div>
+      <div class="row1">
+        <div class="fl">
+          <label>코멘트</label>
+          <textarea id="fcmt" placeholder="변경 사유, 특이사항 등 자유롭게 입력하세요"></textarea>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="fl"><label>IRB 제출일</label><input type="date" id="fsd"></div>
+        <div class="fl"><label>IRB 승인일</label><input type="date" id="fad"></div>
+      </div>
+      <div class="row2">
+        <div class="fl"><label>승인번호</label><input type="text" id="fno" placeholder="예: IRB 2024-06-001"></div>
+        <div class="fl"><label>유효기간</label><input type="text" id="fvp" placeholder="예: 2024-07-10 ~ 2025-07-09"></div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="doc-hd">제출 문서</div>
+      <div class="doc-row-hd">
+        <div>문서명</div><div>Master Ver</div><div>Site Ver</div><div>비고</div><div></div>
+      </div>
+      <div id="fdocs"></div>
+      <button class="add-doc" onclick="addRow()">＋ 문서 행 추가</button>
+    </div>
+    <div class="modal-ft">
+      <button class="btn btn-c" onclick="closeModal()">취소</button>
+      <button class="btn btn-s" onclick="save()">저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="cdim" id="cdim">
+  <div class="cbox">
+    <p>이 제출 건을 삭제할까요?</p>
+    <small>한번 삭제하면 되돌릴 수 없어요</small>
+    <div class="cbox-acts">
+      <button class="btn btn-c" onclick="cdim.classList.remove('on')">취소</button>
+      <button class="btn-del" onclick="doDelete()">삭제</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const TC={
+  "초기심의승인":      {bg:"#f0fdf4",color:"#166534",b:"#639922"},
+  "초기심의 시정승인": {bg:"#eff6ff",color:"#1d4ed8",b:"#4da6ff"},
+  "변경승인":          {bg:"#e8f2ff",color:"#1e40af",b:"#378ADD"},
+  "지속심사":          {bg:"#fffbeb",color:"#92400e",b:"#BA7517"},
+  "안전성보고":        {bg:"#fff5f5",color:"#991b1b",b:"#E24B4A"},
+  "위반보고":          {bg:"#fdf4ff",color:"#7e22ce",b:"#c026d3"},
+  "종료보고":          {bg:"#f9fafb",color:"#374151",b:"#888780"},
+};
+
+let DATA=[], eid=null, did=null;
+function sdata(){try{localStorage.setItem("irb_v3",JSON.stringify(DATA))}catch(e){}}
+function ldata(){try{const d=localStorage.getItem("irb_v3");if(d)DATA=JSON.parse(d)}catch(e){}}
+
+function pill(v,m){
+  if(!v||v==="-"||!v.trim())return '<span style="color:#ddd;font-size:12px">-</span>';
+  return m
+    ?`<span class="pill" style="background:#dbeafe;color:#1d4ed8">${v}</span>`
+    :`<span class="pill" style="background:#dcfce7;color:#166534">${v}</span>`;
+}
+
+function render(){
+  sdata();
+  document.getElementById("sc").textContent=DATA.length;
+  document.getElementById("dc").textContent=DATA.reduce((a,s)=>a+s.docs.length,0);
+  const el=document.getElementById("list");
+  if(!DATA.length){
+    el.innerHTML='<div class="empty"><div class="empty-icon">📄</div>아직 등록된 제출 건이 없어요<br><span style="font-size:12px;margin-top:6px;display:block">아래 버튼으로 첫 번째 제출 건을 추가해보세요</span></div>';
+    return;
+  }
+  el.innerHTML=DATA.map((s,i)=>{
+    const c=TC[s.type]||TC["종료보고"];
+    const open=s._open!==false;
+    const rows=s.docs.map(d=>`<tr>
+      <td style="font-weight:500;color:#333">${d.n||"-"}</td>
+      <td>${pill(d.m,true)}</td>
+      <td>${pill(d.s,false)}</td>
+      <td style="color:#999;font-size:12px">${d.r||"-"}</td>
+    </tr>`).join("");
+    return `<div class="card" style="border-left-color:${c.b}">
+      <div class="card-head${open?" open":""}" onclick="tog('${s.id}',event)">
+        <span class="num">${String(i+1).padStart(2,"0")}</span>
+        <span class="badge" style="background:${c.bg};color:${c.color};border-color:${c.b}">${s.type}</span>
+        <div class="meta">
+          ${s.sd?`<span class="mi">📤 ${s.sd}</span>`:""}
+          ${s.ad?`<span class="mi">✅ ${s.ad}</span>`:""}
+          ${s.no?`<span class="mno">${s.no}</span>`:""}
+          ${s.vp?`<span class="mi">📅 ${s.vp}</span>`:""}
+        </div>
+        <span class="dcnt">문서 ${s.docs.length}건</span>
+        <div class="acts" onclick="event.stopPropagation()">
+          <button class="abtn" onclick="openModal('${s.id}')">✏️ 수정</button>
+          <button class="abtn red" onclick="askDel('${s.id}')">🗑 삭제</button>
+        </div>
+        <span class="chev${open?" open":""}">▾</span>
+      </div>
+      <div class="card-body${open?" open":""}" id="b${s.id}">
+        ${s.cmt?`<div class="comment-box"><div class="comment-label">💬 코멘트</div>${s.cmt}</div>`:""}
+        <div class="ver-hint">
+          <span><span class="vdot" style="background:#dbeafe;border-color:#93c5fd"></span>Master Ver</span>
+          <span><span class="vdot" style="background:#dcfce7;border-color:#86efac"></span>Site Ver</span>
+        </div>
+        ${s.docs.length
+          ?`<table><thead><tr><th>문서명</th><th>Master Ver</th><th>Site Ver</th><th>비고</th></tr></thead><tbody>${rows}</tbody></table>`
+          :`<div class="no-doc">등록된 문서가 없어요</div>`}
+      </div>
+    </div>`;
+  }).join("");
+}
+
+function tog(id,e){
+  const s=DATA.find(x=>x.id===id);if(!s)return;
+  const body=document.getElementById("b"+id);
+  const head=body.previousElementSibling;
+  s._open=!body.classList.contains("open");
+  body.classList.toggle("open");
+  head.classList.toggle("open");
+  head.querySelector(".chev").classList.toggle("open");
+}
+
+function openModal(id){
+  eid=id||null;
+  document.getElementById("mtitle").textContent=id?"제출 건 수정":"새 제출 건 추가";
+  document.getElementById("fdocs").innerHTML="";
+  if(id){
+    const s=DATA.find(x=>x.id===id);
+    document.getElementById("ft").value=s.type;
+    document.getElementById("fcmt").value=s.cmt||"";
+    document.getElementById("fsd").value=s.sd||"";
+    document.getElementById("fad").value=s.ad||"";
+    document.getElementById("fno").value=s.no||"";
+    document.getElementById("fvp").value=s.vp||"";
+    s.docs.forEach(d=>addRow(d));
+  } else {
+    document.getElementById("ft").value="초기심의승인";
+    ["fcmt","fno","fvp"].forEach(f=>document.getElementById(f).value="");
+    ["fsd","fad"].forEach(f=>document.getElementById(f).value="");
+    addRow();
+  }
+  document.getElementById("dim").classList.add("on");
+}
+
+function closeModal(){document.getElementById("dim").classList.remove("on");eid=null;}
+
+function addRow(d){
+  d=d||{n:"",m:"",s:"",r:""};
+  const el=document.getElementById("fdocs");
+  const div=document.createElement("div");
+  div.className="doc-row";
+  div.innerHTML=`
+    <input class="si dn" type="text" value="${d.n||""}" placeholder="예: 연구계획서">
+    <input class="si dm" type="text" value="${d.m||""}" placeholder="예: 1.0">
+    <input class="si ds" type="text" value="${d.s||""}" placeholder="예: 1.0">
+    <input class="si dr" type="text" value="${d.r||""}" placeholder="비고">
+    <button class="del-r" onclick="this.parentNode.remove()">✕</button>`;
+  el.appendChild(div);
+}
+
+function save(){
+  const no=document.getElementById("fno").value.trim();
+  const sd=document.getElementById("fsd").value;
+  if(!no&&!sd){alert("제출일 또는 승인번호를 입력해주세요.");return;}
+  const rows=[...document.getElementById("fdocs").querySelectorAll(".doc-row")];
+  const docs=rows.map(r=>({
+    n:r.querySelector(".dn").value.trim(),
+    m:r.querySelector(".dm").value.trim()||"-",
+    s:r.querySelector(".ds").value.trim()||"-",
+    r:r.querySelector(".dr").value.trim(),
+  })).filter(d=>d.n);
+  const entry={
+    type:document.getElementById("ft").value,
+    cmt:document.getElementById("fcmt").value.trim(),
+    sd,ad:document.getElementById("fad").value,no,
+    vp:document.getElementById("fvp").value.trim(),docs,_open:true
+  };
+  if(eid){
+    const i=DATA.findIndex(x=>x.id===eid);
+    DATA[i]={...DATA[i],...entry};
+  } else {
+    DATA.push({id:"i"+Date.now(),...entry});
+  }
+  closeModal();render();
+}
+
+function askDel(id){did=id;document.getElementById("cdim").classList.add("on")}
+function doDelete(){DATA=DATA.filter(x=>x.id!==did);document.getElementById("cdim").classList.remove("on");did=null;render();}
+
+document.getElementById("dim").addEventListener("click",function(e){if(e.target===this)closeModal()});
+document.getElementById("cdim").addEventListener("click",function(e){if(e.target===this)this.classList.remove("on")});
+
+ldata();render();
+</script>
+</body>
+</html>
